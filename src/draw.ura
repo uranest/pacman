@@ -1,0 +1,285 @@
+use "@/core"
+use "@/graphics"
+use "./config"
+use "./map"
+use "./game"
+
+fn ink(r i32, g i32, b i32) Color:
+    return Color::create(r as u8, g as u8, b as u8, 255 as u8)
+
+fn rgb(id Ink) Color:
+    match id:
+        case Ink::WALL:   return ink(43, 76, 240)
+        case Ink::PELLET: return ink(245, 233, 220)
+        case Ink::EXIT:   return ink(61, 220, 132)
+        case Ink::LOCK:   return ink(138, 143, 152)
+        case Ink::PAC:    return ink(255, 225, 77)
+        case Ink::WHITE:  return ink(234, 234, 234)
+        case Ink::PANEL:  return ink(14, 14, 22)
+        case Ink::HUD:    return ink(22, 24, 36)
+        case Ink::RED:    return ink(229, 72, 77)
+        case Ink::PINK:   return ink(255, 143, 199)
+        case Ink::CYAN:   return ink(73, 208, 224)
+        case Ink::PURPLE: return ink(177, 92, 255)
+        case Ink::DIM:    return ink(10, 10, 16)
+        case Ink::GOLD:   return ink(255, 196, 72)
+        default:          return ink(22, 22, 31)
+
+fn ghost_color(i i32) Color:
+    match i % 4:
+        case 0:  return rgb(Ink::RED)
+        case 1:  return rgb(Ink::PINK)
+        case 2:  return rgb(Ink::CYAN)
+        default: return rgb(Ink::PURPLE)
+
+fn put(pixels &Array<Color>, x i32, y i32, color Color):
+    if x < 0 or y < 0 or x >= config::WIDTH or y >= config::HEIGHT:
+        return
+    pixels[y * config::WIDTH + x] = color
+
+fn fill(pixels &Array<Color>, x0 i32, y0 i32, w i32, h i32, color Color):
+    x1 i32 = x0 + w
+    y1 i32 = y0 + h
+    if x0 < 0:
+        x0 = 0
+    if y0 < 0:
+        y0 = 0
+    if x1 < 0:
+        x1 = 0
+    if y1 < 0:
+        y1 = 0
+    if x0 > config::WIDTH:
+        x0 = config::WIDTH
+    if y0 > config::HEIGHT:
+        y0 = config::HEIGHT
+    if x1 > config::WIDTH:
+        x1 = config::WIDTH
+    if y1 > config::HEIGHT:
+        y1 = config::HEIGHT
+    for y in Range::create(y0, y1):
+        row i32 = y * config::WIDTH
+        for x in Range::create(x0, x1):
+            pixels[row + x] = color
+
+fn disc(pixels &Array<Color>, cx i32, cy i32, radius i32, color Color):
+    r2 i32 = radius * radius
+    y i32 = cy - radius
+    while y < cy + radius:
+        dy i32 = y - cy
+        x i32 = cx - radius
+        while x < cx + radius:
+            dx i32 = x - cx
+            if dx * dx + dy * dy <= r2:
+                put(&pixels, x, y, color)
+            x += 1
+        y += 1
+
+fn abs_i(n i32) i32:
+    if n < 0:
+        return -n
+    return n
+
+fn blend(pixels &Array<Color>, x i32, y i32, color Color, amount f64):
+    if amount <= 0.0:
+        return
+    if x < 0 or y < 0 or x >= config::WIDTH or y >= config::HEIGHT:
+        return
+    if amount >= 1.0:
+        pixels[y * config::WIDTH + x] = color
+        return
+    dst Color = pixels[y * config::WIDTH + x]
+    mixed Color = Color::create(
+        (dst.r as f64 * (1.0 - amount) + color.r as f64 * amount) as u8,
+        (dst.g as f64 * (1.0 - amount) + color.g as f64 * amount) as u8,
+        (dst.b as f64 * (1.0 - amount) + color.b as f64 * amount) as u8,
+        255 as u8
+    )
+    pixels[y * config::WIDTH + x] = mixed
+
+fn cover(d2 i32, radius i32) f64:
+    inner i32 = (radius - 1) * (radius - 1)
+    outer i32 = (radius + 1) * (radius + 1)
+    if d2 <= inner:
+        return 1.0
+    if d2 >= outer:
+        return 0.0
+    return (outer - d2) as f64 / (outer - inner) as f64
+
+fn pac(pixels &Array<Color>, cx i32, cy i32, radius i32, play &Play):
+    y i32 = cy - radius - 1
+    while y <= cy + radius + 1:
+        x i32 = cx - radius - 1
+        while x <= cx + radius + 1:
+            dx i32 = x - cx
+            dy i32 = y - cy
+            amount f64 = cover(dx * dx + dy * dy, radius)
+            fwd i32 = dx * play.face_x + dy * play.face_y
+            side i32 = dx
+            if play.face_x != 0:
+                side = dy
+            mouth f64 = play.mouth
+            cut bool = fwd >= 0 and (abs_i(side) as f64) < (abs_i(fwd) as f64) * mouth
+            if amount > 0.0 and not cut:
+                blend(&pixels, x, y, rgb(Ink::PAC), amount)
+            x += 1
+        y += 1
+
+fn ghost(pixels &Array<Color>, x i32, y i32, radius i32, color Color, play &Play):
+    cx i32 = x + radius
+    cy i32 = y + radius
+    disc(&pixels, cx, cy - radius / 8, radius, color)
+    fill(&pixels, x, cy - radius / 8, radius * 2, radius + radius / 8, color)
+    disc(&pixels, cx - radius / 3, cy - radius / 4, radius / 4, rgb(Ink::WHITE))
+    disc(&pixels, cx + radius / 3, cy - radius / 4, radius / 4, rgb(Ink::WHITE))
+    look i32 = play.eye as i32
+    disc(&pixels, cx - radius / 3 + look, cy - radius / 4 + 2, radius / 8, rgb(Ink::DIM))
+    disc(&pixels, cx + radius / 3 + look, cy - radius / 4 + 2, radius / 8, rgb(Ink::DIM))
+
+fn glyph(ch char) i32:
+    match ch:
+        case '0': return 31599
+        case '1': return 11415
+        case '2': return 29671
+        case '3': return 29647
+        case '4': return 23497
+        case '5': return 31183
+        case '6': return 31215
+        case '7': return 29330
+        case '8': return 31727
+        case '9': return 31695
+        case 'A': return 11245
+        case 'C': return 14627
+        case 'G': return 14699
+        case 'V': return 23402
+        case 'X': return 23213
+        case 'Y': return 23506
+        case 'D': return 27502
+        case 'E': return 31143
+        case 'H': return 23533
+        case 'I': return 29847
+        case 'L': return 18727
+        case 'N': return 24557
+        case 'O': return 31599
+        case 'P': return 27566
+        case 'R': return 27561
+        case 'S': return 31183
+        case 'T': return 29842
+        case 'U': return 23407
+        case 'W': return 23421
+        default:  return 0
+
+fn stamp(pixels &Array<Color>, text String, x i32, y i32, scale i32, color Color):
+    i i32 = 0
+    while i < text.size:
+        bits i32 = glyph(text[i])
+        row i32 = 0
+        while row < 5:
+            col i32 = 0
+            while col < 3:
+                bit i32 = 14 - (row * 3 + col)
+                on i32 = (bits / (1 << bit)) % 2
+                if on == 1:
+                    fill(&pixels, x + col * scale, y + row * scale, scale, scale, color)
+                col += 1
+            row += 1
+        x += 4 * scale
+        i += 1
+
+fn clear(pixels &Array<Color>):
+    color Color = rgb(Ink::BG)
+    n i32 = config::WIDTH * config::HEIGHT
+    for i in Range::create(0, n):
+        pixels[i] = color
+
+fn paint_map(pixels &Array<Color>, game &Game, play &Play):
+    scale i32 = config::SCALE
+    mid_x i32 = config::WIDTH / 2
+    mid_y i32 = config::HEIGHT / 2
+    left i32 = ((play.cam_x as i32) - mid_x) / scale - 1
+    top i32 = ((play.cam_y as i32) - mid_y) / scale - 1
+    right i32 = left + config::WIDTH / scale + 3
+    bottom i32 = top + config::HEIGHT / scale + 3
+
+    for ci in Range::create(top, bottom + 1):
+        for cj in Range::create(left, right + 1):
+            x i32 = mid_x + (cj * scale - play.cam_x as i32)
+            y i32 = mid_y + (ci * scale - play.cam_y as i32)
+            if ci < 0 or cj < 0 or ci >= game.height or cj >= game.width:
+                fill(&pixels, x, y, scale, scale, rgb(Ink::BG))
+            else:
+                c char = game.at(cj, ci)
+                match c:
+                    case '1':
+                        fill(&pixels, x + 2, y + 2, scale - 4, scale - 4, rgb(Ink::WALL))
+                        fill(&pixels, x + 6, y + 6, scale - 12, scale - 12, ink(62, 98, 255))
+                    case 'C':
+                        r i32 = (play.pellet * (scale as f64) / 5.0) as i32
+                        disc(&pixels, x + scale / 2, y + scale / 2, r, rgb(Ink::PELLET))
+                    default:
+                        fill(&pixels, x, y, scale, scale, rgb(Ink::BG))
+
+    pac(&pixels, mid_x + scale / 2, mid_y + scale / 2, scale / 2 - 4, &play)
+
+    for k in Range::create(0, game.ghosts.size):
+        gx i32 = mid_x + (play.ghost_x[k] as i32 - play.cam_x as i32)
+        gy i32 = mid_y + (play.ghost_y[k] as i32 - play.cam_y as i32)
+        ghost(&pixels, gx, gy, scale / 2 - 4, ghost_color(k), &play)
+
+fn paint_mini(pixels &Array<Color>, game &Game):
+    margin i32 = 16
+    ms i32 = (config::WIDTH / 4) / game.width
+    fit i32 = (config::HEIGHT / 3) / game.height
+    if fit < ms:
+        ms = fit
+    if ms < 2:
+        ms = 2
+    mm_w i32 = game.width * ms
+    mm_h i32 = game.height * ms
+    x0 i32 = config::WIDTH - mm_w - margin
+    y0 i32 = margin + 36
+
+    fill(&pixels, x0 - 3, y0 - 3, mm_w + 6, mm_h + 6, rgb(Ink::WHITE))
+    fill(&pixels, x0, y0, mm_w, mm_h, rgb(Ink::PANEL))
+
+    for h in Range::create(0, game.height):
+        for w in Range::create(0, game.width):
+            c char = game.at(w, h)
+            cx i32 = x0 + w * ms
+            cy i32 = y0 + h * ms
+            match c:
+                case '1': fill(&pixels, cx, cy, ms, ms, rgb(Ink::WALL))
+                case 'C': fill(&pixels, cx, cy, ms, ms, rgb(Ink::PELLET))
+                default:
+                    fill(&pixels, cx, cy, ms, ms, rgb(Ink::PANEL))
+
+    px i32 = game.player % game.width
+    py i32 = game.player / game.width
+    fill(&pixels, x0 + px * ms, y0 + py * ms, ms, ms, rgb(Ink::PAC))
+    for i in Range::create(0, game.ghosts.size):
+        ex i32 = game.ghosts[i] % game.width
+        ey i32 = game.ghosts[i] / game.width
+        fill(&pixels, x0 + ex * ms, y0 + ey * ms, ms, ms, ghost_color(i))
+
+fn paint_hud(pixels &Array<Color>, game &Game, play &Play):
+    fill(&pixels, 0, 0, config::WIDTH, 32, rgb(Ink::HUD))
+    stamp(&pixels, $"LV {game.level}", 16, 8, 3, rgb(Ink::WHITE))
+    stamp(&pixels, $"DOTS {game.dots}", 140, 8, 3, rgb(Ink::PELLET))
+    if play.paused:
+        stamp(&pixels, "PAUSED", 360, 8, 3, rgb(Ink::GOLD))
+    if play.dead:
+        fill(&pixels, 0, 0, config::WIDTH, config::HEIGHT, ink(18, 8, 10))
+        stamp(&pixels, "CAUGHT", config::WIDTH / 2 - 90, config::HEIGHT / 2 - 20, 8, rgb(Ink::RED))
+        stamp(&pixels, "R RETRY", config::WIDTH / 2 - 84, config::HEIGHT / 2 + 36, 4, rgb(Ink::WHITE))
+    if play.won:
+        fill(&pixels, 0, 0, config::WIDTH, config::HEIGHT, ink(8, 16, 12))
+        if game.level >= config::LEVELS:
+            stamp(&pixels, "YOU WIN", config::WIDTH / 2 - 110, config::HEIGHT / 2 - 20, 8, rgb(Ink::EXIT))
+        else:
+            stamp(&pixels, "CLEAR", config::WIDTH / 2 - 80, config::HEIGHT / 2 - 20, 8, rgb(Ink::EXIT))
+            stamp(&pixels, "P NEXT", config::WIDTH / 2 - 72, config::HEIGHT / 2 + 36, 4, rgb(Ink::WHITE))
+
+fn paint(pixels &Array<Color>, game &Game, play &Play):
+    clear(&pixels)
+    paint_map(&pixels, &game, &play)
+    paint_mini(&pixels, &game)
+    paint_hud(&pixels, &game, &play)
