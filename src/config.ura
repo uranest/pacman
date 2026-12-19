@@ -1,0 +1,10 @@
+mod config:
+    WIDTH     i32 = 1280
+    HEIGHT    i32 = 720
+    SCALE     i32 = 80
+    FPS_MS    i64 = 16
+    STEP_MS   i64 = 110
+    GHOST_MS  i64 = 440
+    LEVELS    i32 = 6
+
+enum Ink: BG, WALL, PELLET, EXIT, LOCK, PAC, WHITE, PANEL, HUD, RED, PINK, CYAN, PURPLE, DIM, GOLD

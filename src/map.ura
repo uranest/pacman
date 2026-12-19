@@ -1,0 +1,201 @@
+use "@/core"
+
+type Status = Promise<i32>
+
+use "@/posix"
+use "./config"
+
+spec Load:
+    ok(game Game)
+    bad(reason String)
+
+struct Game:
+    cells String
+    width i32
+    height i32
+    player i32
+    exit i32
+    dots i32
+    ghosts Array<i32>
+    level i32
+    path String
+
+    fn at(x i32, y i32) char:
+        if x < 0 or y < 0 or x >= self.width or y >= self.height:
+            return '1'
+        return self.cells[y * self.width + x]
+
+    fn cell(i i32) char:
+        if i < 0 or i >= self.cells.size:
+            return '1'
+        return self.cells[i]
+
+    fn put(i i32, c char):
+        if i < 0 or i >= self.cells.size:
+            return
+        self.cells[i] = c
+
+    fn open(c char) bool:
+        wall bool = c == '1'
+        return not wall
+
+    fn ghost_at(i i32) bool:
+        for ghost in self.ghosts:
+            if ghost == i:
+                return True
+        return False
+
+operator = (left &Game, right &Game):
+    left.cells = right.cells
+    left.width = right.width
+    left.height = right.height
+    left.player = right.player
+    left.exit = right.exit
+    left.dots = right.dots
+    left.level = right.level
+    left.path = right.path
+    left.ghosts.clear()
+    for ghost in right.ghosts:
+        left.ghosts.push(ghost)
+
+fn allowed(c char) bool:
+    match c:
+        case '0', '1', 'P', 'C', 'E', 'X': return True
+        default: return False
+
+fn wall_line(line String) bool:
+    if line.is_empty():
+        return False
+    rest String = line.replace("1", "")
+    return rest.is_empty()
+
+fn next_line(text String, start i32) i32:
+    rest String = text.substr(start, text.size - start)
+    nl i32 = rest.find("\n")
+    if nl < 0:
+        return text.size
+    return start + nl
+
+fn solvable(game &Game) bool:
+    n i32 = game.width * game.height
+    seen Array<i32>
+    stack Array<i32>
+    seen.resize(n)
+    for i in Range::create(0, n):
+        seen[i] = 0
+
+    stack.push(game.player)
+    seen[game.player] = 1
+    dots i32 = 0
+
+    while not stack.is_empty():
+        at i32 = stack.pop()
+        c char = game.cell(at)
+        if c == 'C':
+            dots += 1
+        x i32 = at % game.width
+        y i32 = at / game.width
+        try_push(&game, &seen, &stack, x + 1, y)
+        try_push(&game, &seen, &stack, x - 1, y)
+        try_push(&game, &seen, &stack, x, y + 1)
+        try_push(&game, &seen, &stack, x, y - 1)
+
+    return dots == game.dots
+
+fn try_push(game &Game, seen &Array<i32>, stack &Array<i32>, x i32, y i32):
+    if x < 0 or y < 0 or x >= game.width or y >= game.height:
+        return
+    at i32 = y * game.width + x
+    if seen[at] == 1:
+        return
+    if not game.open(game.cell(at)):
+        return
+    seen[at] = 1
+    stack.push(at)
+
+fn load_map(path String, level i32) Load:
+    text String
+    match File::read_text(path):
+        case fail(e): return Load::bad(e)
+        case pending(): return Load::bad("map read pending")
+        case ok(raw): text = raw
+
+    game Game
+    game.path = path
+    game.level = level
+    players i32 = 0
+    exits i32 = 0
+    row i32 = 0
+    start i32 = 0
+
+    while start <= text.size:
+        end i32 = next_line(text, start)
+        line String = text.substr(start, end - start).trim()
+
+        empty bool = line.is_empty()
+        last bool = end >= text.size
+        if empty and last:
+            break
+        if empty:
+            return Load::bad("map is invalid, there is two followed new lines")
+
+        if row == 0:
+            if not wall_line(line):
+                return Load::bad("map is invalid, verify first line if is wall")
+            game.width = line.size
+        if line.size != game.width:
+            return Load::bad("map is invalid, all lines doesn't have the same width")
+        sided bool = line.starts_with("1") and line.ends_with("1")
+        if not sided:
+            return Load::bad("map is invalid, verify walls")
+
+        for i in Range::create(0, line.size):
+            c char = line[i]
+            if not allowed(c):
+                return Load::bad("map is invalid, it contains unknown characters")
+            at i32 = row * game.width + i
+            match c:
+                case 'P':
+                    if players > 0:
+                        return Load::bad("map is invalid, it contains more than one Player")
+                    game.player = at
+                    players += 1
+                case 'C':
+                    game.dots += 1
+                case 'X':
+                    game.ghosts.push(at)
+                    c = '0'
+                case 'E':
+                    if exits > 0:
+                        return Load::bad("map is invalid, it contains more than one Exit")
+                    game.exit = at
+                    exits += 1
+            game.cells.push(c)
+
+        row += 1
+        if last:
+            break
+        start = end + 1
+
+    game.height = row
+    if game.height == 0:
+        return Load::bad("something wrong with the map")
+    last_row String = game.cells.substr((game.height - 1) * game.width, game.width)
+    if not wall_line(last_row):
+        return Load::bad("map is invalid, verify last line if is wall")
+    if game.dots == 0:
+        return Load::bad("map is invalid, there isn't enough Collectible")
+    if players == 0:
+        return Load::bad("map is invalid, there isn't any Player")
+    if exits == 0:
+        return Load::bad("map is invalid, there isn't any Exit")
+    if not solvable(&game):
+        return Load::bad("Path is not valid")
+    return Load::ok(game)
+
+fn level_path(n i32) String:
+    if n < 1:
+        n = 1
+    if n > config::LEVELS:
+        n = config::LEVELS
+    return $"maps/00{n}.ber"
