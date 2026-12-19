@@ -1,5 +1,9 @@
 # ura pacman
 
+<p align="center">
+  <img src="assets/demo.gif" width="640" alt="pacman maze chase">
+</p>
+
 Close-up maze chase written in Ura. Same six `.ber` maps as the old C game: `1` wall, `0` path, `P` player, `C` dot, `X` ghost, `E` exit.
 
 Ghosts hunt with breadth-first search. A depth-first walk rejects a map whose dots cannot all be reached. The last pellet wins.
@@ -16,6 +20,8 @@ ura main.ura -O3
 ```
 
 Needs `libsdl2`.
+
+Open `assets/demo.mp4` for the full clip.
 
 ## Keys
 
