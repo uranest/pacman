@@ -1,0 +1,158 @@
+use "@/core"
+use "./map"
+use "./config"
+
+struct Play:
+    dx i32
+    dy i32
+    want_x i32
+    want_y i32
+    face_x i32
+    face_y i32
+    paused bool
+    dead bool
+    won bool
+    mouth f64
+    mouth_dir f64
+    pellet f64
+    pellet_dir f64
+    eye f64
+    eye_dir f64
+    cam_x f64
+    cam_y f64
+    ghost_x Array<f64>
+    ghost_y Array<f64>
+    seen Array<i32>
+    qpos Array<i32>
+    qfrom Array<i32>
+
+    pub fn create(game &Game) Play:
+        play Play
+        play.face_x = 1
+        play.mouth = 0.55
+        play.mouth_dir = 0.08
+        play.pellet = 1.0
+        play.pellet_dir = 0.012
+        play.eye_dir = 0.18
+        play.cam_x = (game.player % game.width) as f64 * (config::SCALE as f64)
+        play.cam_y = (game.player / game.width) as f64 * (config::SCALE as f64)
+        for ghost in game.ghosts:
+            play.ghost_x.push((ghost % game.width) as f64 * (config::SCALE as f64))
+            play.ghost_y.push((ghost / game.width) as f64 * (config::SCALE as f64))
+        return play
+
+    fn aim(x i32, y i32):
+        self.want_x = x
+        self.want_y = y
+        moving bool = x != 0 or y != 0
+        if moving:
+            self.face_x = x
+            self.face_y = y
+
+fn copy_f64(dst &Array<f64>, src &Array<f64>):
+    dst.clear()
+    for value in src:
+        dst.push(value)
+
+fn copy_i32(dst &Array<i32>, src &Array<i32>):
+    dst.clear()
+    for value in src:
+        dst.push(value)
+
+operator = (left &Play, right &Play):
+    left.dx = right.dx
+    left.dy = right.dy
+    left.want_x = right.want_x
+    left.want_y = right.want_y
+    left.face_x = right.face_x
+    left.face_y = right.face_y
+    left.paused = right.paused
+    left.dead = right.dead
+    left.won = right.won
+    left.mouth = right.mouth
+    left.mouth_dir = right.mouth_dir
+    left.pellet = right.pellet
+    left.pellet_dir = right.pellet_dir
+    left.eye = right.eye
+    left.eye_dir = right.eye_dir
+    left.cam_x = right.cam_x
+    left.cam_y = right.cam_y
+    copy_f64(&left.ghost_x, &right.ghost_x)
+    copy_f64(&left.ghost_y, &right.ghost_y)
+    copy_i32(&left.seen, &right.seen)
+    copy_i32(&left.qpos, &right.qpos)
+    copy_i32(&left.qfrom, &right.qfrom)
+
+fn blocked(game &Game, x i32, y i32) bool:
+    wall bool = game.at(x, y) == '1'
+    return wall
+
+fn hit_ghost(game &Game, at i32) bool:
+    return game.ghost_at(at)
+
+fn step_player(game &Game, play &Play):
+    px i32 = game.player % game.width
+    py i32 = game.player / game.width
+    want bool = play.want_x != 0 or play.want_y != 0
+
+    if want:
+        nx i32 = px + play.want_x
+        ny i32 = py + play.want_y
+        if not blocked(&game, nx, ny):
+            play.dx = play.want_x
+            play.dy = play.want_y
+
+    idle bool = play.dx == 0 and play.dy == 0
+    if idle:
+        return
+
+    nx i32 = px + play.dx
+    ny i32 = py + play.dy
+    if blocked(&game, nx, ny):
+        return
+
+    dest i32 = ny * game.width + nx
+    if hit_ghost(&game, dest):
+        play.dead = True
+        return
+
+    if game.cell(dest) == 'C':
+        game.dots -= 1
+
+    game.put(game.player, '0')
+    game.player = dest
+    game.put(game.player, 'P')
+
+    if game.dots == 0:
+        play.won = True
+
+fn tick_play(play &Play):
+    play.mouth += play.mouth_dir
+    if play.mouth > 1.0 or play.mouth < 0.12:
+        play.mouth_dir = -play.mouth_dir
+
+    play.pellet += play.pellet_dir
+    if play.pellet >= 1.12 or play.pellet <= 0.88:
+        play.pellet_dir = -play.pellet_dir
+
+    play.eye += play.eye_dir
+    if play.eye >= 3.5 or play.eye <= -3.5:
+        play.eye_dir = -play.eye_dir
+
+fn glide(play &Play, game &Game, dt f64):
+    scale f64 = config::SCALE as f64
+    tx f64 = (game.player % game.width) as f64 * scale
+    ty f64 = (game.player / game.width) as f64 * scale
+    k f64 = 14.0 * dt
+    if k > 1.0:
+        k = 1.0
+    play.cam_x += (tx - play.cam_x) * k
+    play.cam_y += (ty - play.cam_y) * k
+
+    i i32 = 0
+    for ghost in game.ghosts:
+        gx f64 = (ghost % game.width) as f64 * scale
+        gy f64 = (ghost / game.width) as f64 * scale
+        play.ghost_x[i] += (gx - play.ghost_x[i]) * k
+        play.ghost_y[i] += (gy - play.ghost_y[i]) * k
+        i += 1
