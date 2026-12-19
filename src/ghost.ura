@@ -1,0 +1,79 @@
+use "@/core"
+use "./map"
+use "./game"
+
+fn reset_search(game &Game, play &Play):
+    n i32 = game.width * game.height
+    if play.seen.size != n:
+        play.seen.resize(n)
+        play.qpos.resize(n)
+        play.qfrom.resize(n)
+    for i in Range::create(0, n):
+        play.seen[i] = 0
+
+fn enqueue(game &Game, play &Play, tail &i32, at i32, dx i32, dy i32):
+    x i32 = at % game.width + dx
+    y i32 = at / game.width + dy
+    if x < 0 or y < 0 or x >= game.width or y >= game.height:
+        return
+    p i32 = y * game.width + x
+    if play.seen[p] == 1:
+        return
+    play.seen[p] = 1
+    play.qpos[tail] = p
+    prev i32 = 3
+    match dx:
+        case -1: prev = 4
+        default: prev = 3
+    match dy:
+        case -1: prev = 2
+        case 1:  prev = 1
+        default: prev = prev
+    play.qfrom[tail] = prev
+    tail = tail + 1
+
+fn chase(game &Game, play &Play):
+    reset_search(&game, &play)
+    head i32 = 0
+    tail i32 = 0
+    play.qpos[0] = game.player
+    play.qfrom[0] = 0
+    play.seen[game.player] = 1
+    tail = 1
+
+    while head < tail:
+        curr i32 = play.qpos[head]
+        prev i32 = play.qfrom[head]
+        head += 1
+        c char = game.cell(curr)
+        skip bool = c == '1'
+        if skip:
+            continue
+
+        i i32 = 0
+        for ghost in game.ghosts:
+            if ghost == curr:
+                dx i32 = 0
+                dy i32 = 0
+                match prev:
+                    case 1: dy = -1
+                    case 2: dy = 1
+                    case 3: dx = -1
+                    case 4: dx = 1
+                    default:
+                        dy = 0
+                dest i32 = (ghost / game.width + dy) * game.width + (ghost % game.width + dx)
+                taken bool = game.ghost_at(dest) and dest != ghost
+                if not taken:
+                    if dest == game.player:
+                        play.dead = True
+                    game.ghosts[i] = dest
+            i += 1
+
+        enqueue(&game, &play, &tail, curr, 1, 0)
+        enqueue(&game, &play, &tail, curr, -1, 0)
+        enqueue(&game, &play, &tail, curr, 0, 1)
+        enqueue(&game, &play, &tail, curr, 0, -1)
+
+    if game.ghost_at(game.player):
+        play.dead = True
