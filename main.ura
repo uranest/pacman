@@ -1,0 +1,136 @@
+use "@/core"
+
+type Status = Promise<i32>
+
+use "@/posix"
+use "@/graphics"
+
+use "./src/config"
+use "./src/map"
+use "./src/game"
+use "./src/ghost"
+use "./src/draw"
+
+fn boot(path String, level i32) Load:
+    return load_map(path, level)
+
+fn title(game &Game, play &Play, frame_ms i64) String:
+    if play.dead:
+        return "pacman  caught"
+    if play.won:
+        return "pacman  clear"
+    if play.paused:
+        return $"pacman  paused  {frame_ms} ms"
+    return $"pacman  lv {game.level}  dots {game.dots}  {frame_ms} ms"
+
+fn aim_key(play &Play, key Key):
+    match key:
+        case Key::LEFT:		play.aim(-1, 0)
+        case Key::A:		play.aim(-1, 0)
+        case Key::RIGHT:	play.aim(1, 0)
+        case Key::D:		play.aim(1, 0)
+        case Key::UP:		play.aim(0, -1)
+        case Key::W:		play.aim(0, -1)
+        case Key::DOWN:		play.aim(0, 1)
+        case Key::S:		play.aim(0, 1)
+        default:
+            return
+
+fn main() i32:
+    path String = "maps/001.ber"
+    level i32 = 1
+    if os::argc > 1:
+        path = os::argv[1]
+
+    game Game
+    match boot(path, level):
+        case bad(reason):
+            io::err($"{reason}\n")
+            return 1
+        case ok(loaded):
+            game = loaded
+
+    io::out("Path is valid\n")
+
+    match Window::create("pacman", config::WIDTH, config::HEIGHT):
+        case fail(e):
+            io::err($"{e}\n")
+            return 1
+        case pending():
+            return 1
+        case ok(window):
+            arena Heap = Heap::arena(8 * 1024 * 1024)
+            event Event
+            clock time::Clock = time::Clock::create()
+            step time::Clock = time::Clock::create()
+            hunt time::Clock = time::Clock::create()
+
+            @heap arena:
+            pixels Array<Color>
+            pixels.resize(config::WIDTH * config::HEIGHT)
+            play Play = Play::create(&game)
+
+            while window.is_open():
+                clock.reset()
+                while window.poll(&event):
+                    if event.kind != EventKind::KEY_DOWN:
+                        continue
+                    match event.key:
+                        case Key::ESCAPE:
+                            window.close()
+                        case Key::SPACE:
+                            if not play.dead and not play.won:
+                                play.paused = not play.paused
+                        case Key::R:
+                            match boot(game.path, game.level):
+                                case bad(reason):
+                                    io::err($"{reason}\n")
+                                    return 1
+                                case ok(loaded):
+                                    game = loaded
+                                    play = Play::create(&game)
+                                    step.reset()
+                                    hunt.reset()
+                        case Key::P:
+                            if play.won and game.level < config::LEVELS:
+                                next i32 = game.level + 1
+                                match boot(level_path(next), next):
+                                    case bad(reason):
+                                        io::err($"{reason}\n")
+                                        return 1
+                                    case ok(loaded):
+                                        game = loaded
+                                        play = Play::create(&game)
+                                        step.reset()
+                                        hunt.reset()
+                        default:
+                            if not play.paused and not play.dead and not play.won:
+                                aim_key(&play, event.key)
+
+                if not play.paused and not play.dead and not play.won:
+                    if step.elapsed() >= config::STEP_MS:
+                        step_player(&game, &play)
+                        step.reset()
+                    if hunt.elapsed() >= config::GHOST_MS:
+                        chase(&game, &play)
+                        hunt.reset()
+
+                dt f64 = 0.016
+                tick_play(&play)
+                glide(&play, &game, dt)
+                paint(&pixels, &game, &play)
+
+                match window.draw(&pixels):
+                    case fail(e):
+                        io::err($"{e}\n")
+                        return 1
+                    case pending():
+                    case ok(_):
+                window.present()
+
+                spent i64 = clock.elapsed()
+                if spent < config::FPS_MS:
+                    time::sleep(config::FPS_MS - spent)
+                window.set_title(title(&game, &play, clock.elapsed()))
+            @end
+    return 0
