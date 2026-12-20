@@ -71,26 +71,26 @@ fn playLoop(window &Window, game &Game) i32:
                         aim_key(&play, event.key)
 
         if reload:
-            match boot(game.path, game.level):
-                case bad(reason):
-                    io::err($"{reason}\n")
-                    return 1
-                case ok(loaded):
-                    game = loaded
-                    play = Play::create(game)
-                    step.reset()
-                    hunt.reset()
+            game = match boot(game.path, game.level):
+                   case bad(reason):
+                       io::err($"{reason}\n")
+                       return 1
+                   case ok(loaded):
+                       loaded
+            play = Play::create(game)
+            step.reset()
+            hunt.reset()
         if advance:
             next i32 = game.level + 1
-            match boot(level_path(next), next):
-                case bad(reason):
-                    io::err($"{reason}\n")
-                    return 1
-                case ok(loaded):
-                    game = loaded
-                    play = Play::create(game)
-                    step.reset()
-                    hunt.reset()
+            game = match boot(level_path(next), next):
+                   case bad(reason):
+                       io::err($"{reason}\n")
+                       return 1
+                   case ok(loaded):
+                       loaded
+            play = Play::create(game)
+            step.reset()
+            hunt.reset()
 
         if not play.paused and not play.dead and not play.won:
             if step.elapsed() >= config::STEP_MS:
@@ -110,7 +110,6 @@ fn playLoop(window &Window, game &Game) i32:
                 io::err($"{e}\n")
                 return 1
             case pending():
-            case ok(_):
         window.present()
 
         spent i64 = clock.elapsed()
@@ -126,13 +125,12 @@ fn main() i32:
     if os::argc > 1:
         path = os::argv[1]
 
-    game Game
-    match boot(path, level):
-        case bad(reason):
-            io::err($"{reason}\n")
-            return 1
-        case ok(loaded):
-            game = loaded
+    game Game = match boot(path, level):
+                case bad(reason):
+                    io::err($"{reason}\n")
+                    return 1
+                case ok(loaded):
+                    loaded
 
     io::out("Path is valid\n")
 

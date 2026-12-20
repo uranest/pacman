@@ -115,18 +115,15 @@ fn try_push(game &Game, seen &Array<i32>, stack &Array<i32>, x i32, y i32):
 
 fn load_map(path String, level i32) Load:
     text String
-    file File
-    match File::open(path):
-        case fail(e): return Load::bad(e)
-        case pending(): return Load::bad("map read pending")
-        case ok(got):
-            file = got
+    file File = match File::open(path):
+                case fail(e):   return Load::bad(e)
+                case pending(): return Load::bad("map read pending")
+                case ok(got):   got
 
-    match file.readfull():
-        case fail(e): return Load::bad(e)
-        case pending(): return Load::bad("map read pending")
-        case ok(raw):
-            text = raw
+    text = match file.readfull():
+           case fail(e):   return Load::bad(e)
+           case pending(): return Load::bad("map read pending")
+           case ok(raw):   raw
 
     game Game
     game.path = path
