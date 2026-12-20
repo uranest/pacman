@@ -64,10 +64,10 @@ fn allowed(c char) bool:
         default: return False
 
 fn wall_line(line String) bool:
-    if line.is_empty():
+    if line.isEmpty():
         return False
     rest String = line.replace("1", "")
-    return rest.is_empty()
+    return rest.isEmpty()
 
 fn next_line(text String, start i32) i32:
     rest String = text.substr(start, text.size - start)
@@ -88,7 +88,7 @@ fn solvable(game &Game) bool:
     seen[game.player] = 1
     dots i32 = 0
 
-    while not stack.is_empty():
+    while not stack.isEmpty():
         at i32 = stack.pop()
         c char = game.cell(at)
         if c == 'C':
@@ -115,10 +115,18 @@ fn try_push(game &Game, seen &Array<i32>, stack &Array<i32>, x i32, y i32):
 
 fn load_map(path String, level i32) Load:
     text String
-    match File::read_text(path):
+    file File
+    match File::open(path):
         case fail(e): return Load::bad(e)
         case pending(): return Load::bad("map read pending")
-        case ok(raw): text = raw
+        case ok(got):
+            file = got
+
+    match file.readfull():
+        case fail(e): return Load::bad(e)
+        case pending(): return Load::bad("map read pending")
+        case ok(raw):
+            text = raw
 
     game Game
     game.path = path
@@ -132,7 +140,7 @@ fn load_map(path String, level i32) Load:
         end i32 = next_line(text, start)
         line String = text.substr(start, end - start).trim()
 
-        empty bool = line.is_empty()
+        empty bool = line.isEmpty()
         last bool = end >= text.size
         if empty and last:
             break
@@ -145,7 +153,7 @@ fn load_map(path String, level i32) Load:
             game.width = line.size
         if line.size != game.width:
             return Load::bad("map is invalid, all lines doesn't have the same width")
-        sided bool = line.starts_with("1") and line.ends_with("1")
+        sided bool = line.startsWith("1") and line.endsWith("1")
         if not sided:
             return Load::bad("map is invalid, verify walls")
 
