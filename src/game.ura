@@ -26,7 +26,7 @@ struct Play:
     qpos Array<i32>
     qfrom Array<i32>
 
-    pub fn create(game &Game) Play:
+    pub fn new(game &Game) Play:
         play Play
         play.face_x = 1
         play.mouth = 0.55

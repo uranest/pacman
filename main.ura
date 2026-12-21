@@ -1,8 +1,5 @@
 use "@/core"
 
-type Status = Promise<i32>
-
-use "@/posix"
 use "@/graphics"
 
 use "./src/config"
@@ -39,14 +36,14 @@ fn aim_key(play &Play, key Key):
 fn playLoop(window &Window, game &Game) i32:
     arena Heap = Heap::arena(8 * 1024 * 1024)
     event Event
-    clock time::Clock = time::Clock::create()
-    step time::Clock = time::Clock::create()
-    hunt time::Clock = time::Clock::create()
+    clock time::Clock = time::Clock::new()
+    step time::Clock = time::Clock::new()
+    hunt time::Clock = time::Clock::new()
 
     @heap arena:
     pixels Array<Color>
     pixels.resize(config::WIDTH * config::HEIGHT)
-    play Play = Play::create(game)
+    play Play = Play::new(game)
 
     while window.is_open():
         clock.reset()
@@ -77,7 +74,7 @@ fn playLoop(window &Window, game &Game) i32:
                        return 1
                    case ok(loaded):
                        loaded
-            play = Play::create(game)
+            play = Play::new(game)
             step.reset()
             hunt.reset()
         if advance:
@@ -88,7 +85,7 @@ fn playLoop(window &Window, game &Game) i32:
                        return 1
                    case ok(loaded):
                        loaded
-            play = Play::create(game)
+            play = Play::new(game)
             step.reset()
             hunt.reset()
 
@@ -134,7 +131,7 @@ fn main() i32:
 
     io::out("Path is valid\n")
 
-    match Window::create("pacman", config::WIDTH, config::HEIGHT):
+    match Window::new("pacman", config::WIDTH, config::HEIGHT):
         case fail(e):
             io::err($"{e}\n")
             return 1

@@ -8,7 +8,7 @@ fn reset_search(game &Game, play &Play):
         play.seen.resize(n)
         play.qpos.resize(n)
         play.qfrom.resize(n)
-    for i in Range::create(0, n):
+    for i in Range::new(0, n):
         play.seen[i] = 0
 
 fn enqueue(game &Game, play &Play, tail &i32, at i32, dx i32, dy i32):
@@ -34,19 +34,19 @@ fn enqueue(game &Game, play &Play, tail &i32, at i32, dx i32, dy i32):
 
 fn chase(game &Game, play &Play):
     reset_search(&game, &play)
-    head i32 = 0
     tail i32 = 0
     play.qpos[0] = game.player
     play.qfrom[0] = 0
     play.seen[game.player] = 1
     tail = 1
 
+    head i32 = 0
     while head < tail:
         curr i32 = play.qpos[head]
         prev i32 = play.qfrom[head]
-        head += 1
         c char = game.cell(curr)
         skip bool = c == '1'
+        head += 1
         if skip:
             continue
 

@@ -1,8 +1,5 @@
 use "@/core"
 
-type Status = Promise<i32>
-
-use "@/posix"
 use "./config"
 
 spec Load:
@@ -81,7 +78,7 @@ fn solvable(game &Game) bool:
     seen Array<i32>
     stack Array<i32>
     seen.resize(n)
-    for i in Range::create(0, n):
+    for i in Range::new(0, n):
         seen[i] = 0
 
     stack.push(game.player)
@@ -154,7 +151,7 @@ fn load_map(path String, level i32) Load:
         if not sided:
             return Load::bad("map is invalid, verify walls")
 
-        for i in Range::create(0, line.size):
+        for i in Range::new(0, line.size):
             c char = line[i]
             if not allowed(c):
                 return Load::bad("map is invalid, it contains unknown characters")
