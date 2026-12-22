@@ -72,8 +72,7 @@ fn playLoop(window &Window, game &Game) i32:
                    case bad(reason):
                        io::err($"{reason}\n")
                        return 1
-                   case ok(loaded):
-                       loaded
+                   case ok(loaded): loaded
             play = Play::new(game)
             step.reset()
             hunt.reset()
@@ -83,8 +82,7 @@ fn playLoop(window &Window, game &Game) i32:
                    case bad(reason):
                        io::err($"{reason}\n")
                        return 1
-                   case ok(loaded):
-                       loaded
+                   case ok(loaded): loaded
             play = Play::new(game)
             step.reset()
             hunt.reset()
@@ -126,8 +124,7 @@ fn main() i32:
                 case bad(reason):
                     io::err($"{reason}\n")
                     return 1
-                case ok(loaded):
-                    loaded
+                case ok(loaded): loaded
 
     io::out("Path is valid\n")
 
