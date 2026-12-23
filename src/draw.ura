@@ -5,7 +5,7 @@ use "./map"
 use "./game"
 
 fn ink(r i32, g i32, b i32) Color:
-    return Color::new(r as u8, g as u8, b as u8, 255 as u8)
+    return Color::create(r as u8, g as u8, b as u8, 255 as u8)
 
 fn rgb(id Ink) Color:
     match id:
@@ -84,7 +84,7 @@ fn blend(pixels &Array<Color>, x i32, y i32, color Color, amount f64):
         pixels[y * config::WIDTH + x] = color
         return
     dst Color = pixels[y * config::WIDTH + x]
-    mixed Color = Color::new(
+    mixed Color = Color::create(
         (dst.r as f64 * (1.0 - amount) + color.r as f64 * amount) as u8,
         (dst.g as f64 * (1.0 - amount) + color.g as f64 * amount) as u8,
         (dst.b as f64 * (1.0 - amount) + color.b as f64 * amount) as u8,
@@ -116,9 +116,13 @@ fn pac(pixels &Array<Color>, cx i32, cy i32, radius i32, play &Play):
             if amount > 0.0 and not cut:
                 blend(&pixels, x, y, rgb(Ink::PAC), amount)
 
-fn ghost(pixels &Array<Color>, x i32, y i32, radius i32, color Color, play &Play):
-    cx i32 = x + radius
-    cy i32 = y + radius
+//     mx, my     cell centre, like pac
+//     dome top   cy - r/8 - r     skirt bottom   cy + r
+//     2r + r/8 tall, so cy sits r/16 below the centre
+fn ghost(pixels &Array<Color>, mx i32, my i32, radius i32, color Color, play &Play):
+    cx i32 = mx
+    cy i32 = my + radius / 16
+    x i32 = cx - radius
     disc(&pixels, cx, cy - radius / 8, radius, color)
     fill(&pixels, x, cy - radius / 8, radius * 2, radius + radius / 8, color)
     disc(&pixels, cx - radius / 3, cy - radius / 4, radius / 4, rgb(Ink::WHITE))
@@ -209,7 +213,7 @@ fn paint_map(pixels &Array<Color>, game &Game, play &Play):
     for k in Range::new(0, game.ghosts.size):
         gx i32 = mid_x + (play.ghost_x[k] as i32 - play.cam_x as i32)
         gy i32 = mid_y + (play.ghost_y[k] as i32 - play.cam_y as i32)
-        ghost(&pixels, gx, gy, scale / 2 - 4, ghost_color(k), &play)
+        ghost(&pixels, gx + scale / 2, gy + scale / 2, scale / 2 - 4, ghost_color(k), &play)
 
 fn paint_mini(pixels &Array<Color>, game &Game):
     margin i32 = 16

@@ -89,15 +89,18 @@ fn playLoop(window &Window, game &Game) i32:
 
         if not play.paused and not play.dead and not play.won:
             if step.elapsed() >= config::STEP_MS:
+                play.last_player = game.player
                 step_player(game, &play)
                 step.reset()
             if hunt.elapsed() >= config::GHOST_MS:
+                copy_i32(&play.ghost_last, &game.ghosts)
                 chase(game, &play)
                 hunt.reset()
 
-        dt f64 = 0.016
         tick_play(&play)
-        glide(&play, game, dt)
+        pac_t f64 = step.elapsed() as f64 / config::STEP_MS as f64
+        ghost_t f64 = hunt.elapsed() as f64 / config::GHOST_MS as f64
+        glide(&play, game, pac_t, ghost_t)
         paint(&pixels, game, &play)
 
         match window.draw(&pixels):
@@ -128,7 +131,7 @@ fn main() i32:
 
     io::out("Path is valid\n")
 
-    match Window::new("pacman", config::WIDTH, config::HEIGHT):
+    match Window::create("pacman", config::WIDTH, config::HEIGHT):
         case fail(e):
             io::err($"{e}\n")
             return 1

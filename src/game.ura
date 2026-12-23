@@ -20,6 +20,8 @@ struct Play:
     eye_dir f64
     cam_x f64
     cam_y f64
+    last_player i32
+    ghost_last Array<i32>
     ghost_x Array<f64>
     ghost_y Array<f64>
     seen Array<i32>
@@ -36,7 +38,9 @@ struct Play:
         play.eye_dir = 0.18
         play.cam_x = (game.player % game.width) as f64 * (config::SCALE as f64)
         play.cam_y = (game.player / game.width) as f64 * (config::SCALE as f64)
+        play.last_player = game.player
         for ghost in game.ghosts:
+            play.ghost_last.push(ghost)
             play.ghost_x.push((ghost % game.width) as f64 * (config::SCALE as f64))
             play.ghost_y.push((ghost / game.width) as f64 * (config::SCALE as f64))
         return play
@@ -77,6 +81,8 @@ operator = (left &Play, right &Play):
     left.eye_dir = right.eye_dir
     left.cam_x = right.cam_x
     left.cam_y = right.cam_y
+    left.last_player = right.last_player
+    copy_i32(&left.ghost_last, &right.ghost_last)
     copy_f64(&left.ghost_x, &right.ghost_x)
     copy_f64(&left.ghost_y, &right.ghost_y)
     copy_i32(&left.seen, &right.seen)
@@ -139,20 +145,26 @@ fn tick_play(play &Play):
     if play.eye >= 3.5 or play.eye <= -3.5:
         play.eye_dir = -play.eye_dir
 
-fn glide(play &Play, game &Game, dt f64):
+//     each step slides in a straight line from the last cell to this one
+//     pac_t, ghost_t     0 when the step starts, 1 once it is done
+//     the old ease chased a moving target and cut corners into the walls
+fn slide(start i32, goal i32, width i32, t f64, x &f64, y &f64):
     scale f64 = config::SCALE as f64
-    tx f64 = (game.player % game.width) as f64 * scale
-    ty f64 = (game.player / game.width) as f64 * scale
-    k f64 = 14.0 * dt
-    if k > 1.0:
-        k = 1.0
-    play.cam_x += (tx - play.cam_x) * k
-    play.cam_y += (ty - play.cam_y) * k
+    fx f64 = (start % width) as f64 * scale
+    fy f64 = (start / width) as f64 * scale
+    tx f64 = (goal % width) as f64 * scale
+    ty f64 = (goal / width) as f64 * scale
+    x = fx + (tx - fx) * t
+    y = fy + (ty - fy) * t
 
-    i i32 = 0
-    for ghost in game.ghosts:
-        gx f64 = (ghost % game.width) as f64 * scale
-        gy f64 = (ghost / game.width) as f64 * scale
-        play.ghost_x[i] += (gx - play.ghost_x[i]) * k
-        play.ghost_y[i] += (gy - play.ghost_y[i]) * k
-        i += 1
+fn clamp01(t f64) f64:
+    if t < 0.0:
+        return 0.0
+    if t > 1.0:
+        return 1.0
+    return t
+
+fn glide(play &Play, game &Game, pac_t f64, ghost_t f64):
+    slide(play.last_player, game.player, game.width, clamp01(pac_t), &play.cam_x, &play.cam_y)
+    for i in Range::new(0, game.ghosts.size):
+        slide(play.ghost_last[i], game.ghosts[i], game.width, clamp01(ghost_t), &play.ghost_x[i], &play.ghost_y[i])
