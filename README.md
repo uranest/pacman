@@ -31,8 +31,14 @@ Open `assets/demo.mp4` for the full clip.
 - P — next level after a clear
 - Esc — quit
 
-## Ura
+## Built with
 
-- Compiler: [uranest/ura](https://github.com/uranest/ura)
-- Site: [uranest.github.io/website](https://uranest.github.io/website)
-- Repos: [github.com/uranest](https://github.com/uranest)
+| Tool | Used for |
+|---|---|
+| [Ura](https://github.com/uranest/ura) | the compiler |
+| [core](https://github.com/uranest/core) | Ura standard library: Array, String, File, io, os, time, Heap |
+| [graphics](https://github.com/uranest/graphics) | window, color and events over SDL2 |
+| [cstd](https://github.com/uranest/cstd) | C standard library bindings under core |
+| [SDL2](https://github.com/libsdl-org/SDL) | the window, keys and pixels under graphics |
+
+More about Ura: [uranest.github.io/website](https://uranest.github.io/website)

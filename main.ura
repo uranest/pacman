@@ -131,7 +131,7 @@ fn main() i32:
 
     io::out("Path is valid\n")
 
-    match Window::create("pacman", config::WIDTH, config::HEIGHT):
+    match Window::open("pacman", config::WIDTH, config::HEIGHT):
         case fail(e):
             io::err($"{e}\n")
             return 1
